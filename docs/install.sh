@@ -1,11 +1,11 @@
 #!/bin/bash
 # Ghost installer: downloads the latest release from GitHub, checks its SHA-256, and puts
 # Ghost.app in ~/Applications. Usage:
-#   curl -fsSL https://OWNER.github.io/ghost-terminal/install.sh | bash
+#   curl -fsSL https://Animeshmaru.github.io/ghost-terminal/install.sh | bash
 # Read it first if you like. It never asks for your password and installs nothing else.
 set -euo pipefail
 
-REPO="${GHOST_REPO:-OWNER/ghost-terminal}"
+REPO="${GHOST_REPO:-Animeshmaru/ghost-terminal}"
 BASE="${GHOST_BASE_URL:-https://github.com/$REPO/releases/latest/download}"
 DEST="${GHOST_INSTALL_DIR:-$HOME/Applications}"
 APP="$DEST/Ghost.app"

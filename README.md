@@ -4,15 +4,15 @@ A macOS terminal you can see but screen shares, recordings and screenshots can't
 Every Ghost window is set to `NSWindow.sharingType = .none`, and that setting can't be switched back on. Results on this Mac are in [VERIFICATION.md](VERIFICATION.md), and the background is in [RESEARCH.md](RESEARCH.md).
 
 ## Install
-Requires macOS 14 or later (Apple silicon or Intel). Website: https://OWNER.github.io/ghost-terminal
+Requires macOS 14 or later (Apple silicon or Intel). Website: https://Animeshmaru.github.io/ghost-terminal
 
 **One command** (downloads the latest release, checks its SHA-256, installs to `~/Applications`; [read the script](docs/install.sh)):
 
 ```bash
-curl -fsSL https://OWNER.github.io/ghost-terminal/install.sh | bash
+curl -fsSL https://Animeshmaru.github.io/ghost-terminal/install.sh | bash
 ```
 
-**Or download** `Ghost.dmg` from [Releases](https://github.com/OWNER/ghost-terminal/releases/latest) and drag Ghost to Applications. Ghost isn't signed by Apple (it's free; Apple charges for that), so the first time you open it: click **Done** on the warning, then **System Settings › Privacy & Security › Open Anyway**.
+**Or download** `Ghost.dmg` from [Releases](https://github.com/Animeshmaru/ghost-terminal/releases/latest) and drag Ghost to Applications. Ghost isn't signed by Apple (it's free; Apple charges for that), so the first time you open it: click **Done** on the warning, then **System Settings › Privacy & Security › Open Anyway**.
 
 Because of that, macOS asks again for Microphone and Speech Recognition after each update.
 
