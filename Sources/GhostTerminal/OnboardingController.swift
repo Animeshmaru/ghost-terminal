@@ -355,10 +355,10 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         onFinish?(needsInstall ? a.install : nil)
     }
 
-    /// Closing the window during first run still finishes setup with what's chosen, so Ghost opens.
-    func windowWillClose(_ notification: Notification) {
-        if !s.onboarded { finish() }
-    }
+    /// Closing never saves anything: setup only finishes from the last page's button.
+    /// During first run Ghost keeps running quietly and shows setup again next time it's opened.
+    var onClose: (() -> Void)?
+    func windowWillClose(_ notification: Notification) { onClose?() }
 
     // MARK: Small builders
 

@@ -105,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if Settings.shared.voiceEnabled { self.requestVoicePermissions() }
             self.onboarding = nil
         }
+        o.onClose = { [unowned self] in self.onboarding = nil }
         o.show(firstRun: firstRun)
     }
 
@@ -117,9 +118,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Show / hide
 
     func showWindow() {
-        if let o = onboarding, o.window.isVisible {   // setup isn't finished: bring it back instead
+        // Setup isn't finished yet (first run, or closed without finishing): show it instead.
+        if let o = onboarding, o.window.isVisible {
             NSApp.activate(ignoringOtherApps: true)
             o.window.makeKeyAndOrderFront(nil)
+            return
+        }
+        if !Settings.shared.onboarded && term.tabs.isEmpty {
+            showOnboarding(firstRun: true)
             return
         }
         NSApp.activate(ignoringOtherApps: true)
