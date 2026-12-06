@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghost: the terminal your screen share can't see</title>
+<meta name="description" content="Ghost is a free macOS window for Claude Code, Codex, Gemini CLI and other coding assistants. You see it. Screen shares and recordings don't.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 72'%3E%3Cpath fill='%23B4A2FF' d='M0 32C0 14.3 14.3 0 32 0S64 14.3 64 32V66q-5.33 -7 -10.67 0t-10.67 0t-10.67 0t-10.67 0t-10.67 0t-10.67 0Z'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0b0a10; --panel: rgba(255,255,255,0.045); --line: rgba(255,255,255,0.09);
+    --text: #ecebf3; --dim: #9b98ad; --accent: #b4a2ff; --accent2: #7c5cff; --mint: #5eebbf;
+    --radius: 16px; --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(800px 500px at 15% -10%, rgba(124,92,255,0.28), transparent 60%),
+      radial-gradient(700px 500px at 100% 10%, rgba(94,235,191,0.10), transparent 60%);
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 18px; color: var(--text); }
+  .brand svg { width: 22px; height: 25px; }
+  nav .links { display: flex; gap: 22px; font-size: 14px; }
+  nav .links a { color: var(--dim); }
+  nav .links a:hover { color: var(--text); text-decoration: none; }
+
+  header.hero { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 48px; align-items: center; padding: 56px 0 72px; }
+  h1 { font-size: clamp(36px, 5.4vw, 58px); line-height: 1.05; letter-spacing: -0.03em; margin: 0 0 18px; font-weight: 700; }
+  h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), var(--mint)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lead { font-size: 19px; color: var(--dim); margin: 0 0 30px; max-width: 34em; }
+  .cmd {
+    display: flex; align-items: center; gap: 12px; padding: 14px 14px 14px 18px; border-radius: 12px;
+    background: rgba(0,0,0,0.45); border: 1px solid var(--line); font: 14px var(--mono); max-width: 560px;
+  }
+  .cmd code { flex: 1; overflow-x: auto; white-space: nowrap; color: var(--text); }
+  .cmd code::before { content: "$ "; color: var(--accent); }
+  button.copy {
+    border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 8px;
+    padding: 6px 12px; font: 600 13px -apple-system, system-ui, sans-serif; cursor: pointer; flex: none;
+  }
+  button.copy:hover { background: rgba(255,255,255,0.1); }
+  .cta { display: flex; gap: 14px; align-items: center; margin-top: 18px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px; border-radius: 10px; font-weight: 600; font-size: 15px;
+    background: linear-gradient(180deg, #8f75ff, var(--accent2)); color: white; box-shadow: 0 8px 30px rgba(124,92,255,0.35);
+  }
+  .btn:hover { text-decoration: none; filter: brightness(1.08); }
+  .btn.ghost { background: var(--panel); border: 1px solid var(--line); box-shadow: none; color: var(--text); }
+  .meta { color: var(--dim); font-size: 13px; }
+
+  /* The ghost mascot: floats, blinks */
+  .mascot { position: relative; height: 380px; display: grid; place-items: center; }
+  .mascot .glow { position: absolute; width: 280px; height: 280px; border-radius: 50%; background: radial-gradient(circle, rgba(180,162,255,0.35), transparent 65%); filter: blur(10px); }
+  .mascot svg { width: 170px; height: 192px; animation: float 4.5s ease-in-out infinite; filter: drop-shadow(0 30px 40px rgba(124,92,255,0.35)); }
+  .mascot .eye { animation: blink 5s infinite; transform-origin: center; transform-box: fill-box; }
+  .mascot .shadow { position: absolute; bottom: 52px; width: 120px; height: 14px; border-radius: 50%; background: rgba(0,0,0,0.5); filter: blur(6px); animation: shadow 4.5s ease-in-out infinite; }
+  @keyframes float { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-18px) rotate(2deg); } }
+  @keyframes shadow { 0%,100% { transform: scaleX(1); opacity: .7; } 50% { transform: scaleX(.75); opacity: .4; } }
+  @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+  @media (prefers-reduced-motion: reduce) { .mascot svg, .mascot .eye, .mascot .shadow { animation: none; } }
+
+  section { padding: 64px 0; }
+  h2 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 10px; }
+  .sub { color: var(--dim); margin: 0 0 34px; max-width: 40em; }
+
+  /* You vs. them */
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .screen { border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel); padding: 14px; }
+  .screen .label { font-size: 13px; color: var(--dim); margin-bottom: 10px; display: flex; gap: 8px; align-items: center; }
+  .screen .label b { color: var(--text); }
+  .desk { position: relative; height: 230px; border-radius: 10px; overflow: hidden; background: linear-gradient(135deg, #1d2333, #2a1f3d); }
+  .slide { position: absolute; inset: 18px 18px 18px 18px; border-radius: 8px; background: #f3f2f8; color: #222; padding: 18px; font-size: 13px; }
+  .slide h4 { margin: 0 0 8px; font-size: 16px; }
+  .slide .bar { height: 8px; border-radius: 4px; background: #d9d6e8; margin: 8px 0; }
+  .ghostwin { position: absolute; right: 26px; bottom: 26px; width: 52%; height: 58%; border-radius: 10px; background: rgba(20,18,30,0.82); backdrop-filter: blur(10px); border: 1px solid rgba(180,162,255,0.35); padding: 10px 12px; font: 11px/1.5 var(--mono); color: #d8d4ff; box-shadow: 0 20px 40px rgba(0,0,0,0.4); }
+  .ghostwin .p { color: var(--accent); }
+  .rec { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #ff8a8a; }
+  .rec::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #ff5c5c; }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel); padding: 22px; }
+  .card .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: rgba(180,162,255,0.14); color: var(--accent); margin-bottom: 14px; font-size: 18px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--dim); font-size: 15px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; }
+  .chip { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: 14px; }
+  .chip small { color: var(--dim); margin-left: 6px; }
+
+  table.keys { border-collapse: collapse; width: 100%; max-width: 640px; }
+  table.keys td { padding: 11px 0; border-bottom: 1px solid var(--line); }
+  table.keys td:first-child { width: 170px; }
+  kbd { font: 13px var(--mono); padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line); background: rgba(255,255,255,0.06); color: var(--accent); }
+
+  ol.steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; max-width: 720px; }
+  ol.steps li { counter-increment: s; display: flex; gap: 16px; align-items: flex-start; }
+  ol.steps li::before { content: counter(s); flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(180,162,255,0.16); color: var(--accent); font-weight: 700; font-size: 14px; }
+  .note { margin-top: 22px; padding: 14px 18px; border-radius: 12px; border: 1px solid rgba(255,190,90,0.3); background: rgba(255,190,90,0.07); color: #f3d9a8; font-size: 14px; max-width: 720px; }
+
+  details { border-bottom: 1px solid var(--line); padding: 16px 0; max-width: 760px; }
+  summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; }
+  summary::after { content: "+"; color: var(--dim); font-weight: 400; }
+  details[open] summary::after { content: "–"; }
+  details p { color: var(--dim); margin: 10px 0 0; }
+  footer { padding: 48px 0 64px; color: var(--dim); font-size: 14px; border-top: 1px solid var(--line); margin-top: 40px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+
+  @media (max-width: 820px) {
+    header.hero, .split { grid-template-columns: 1fr; }
+    .mascot { height: 260px; order: -1; }
+    .grid { grid-template-columns: 1fr; }
+    nav .links a:not(.gh) { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="#">
+      <svg viewBox="0 0 64 72" aria-hidden="true"><path fill="#B4A2FF" d="M0 32C0 14.3 14.3 0 32 0S64 14.3 64 32V66q-5.33 -7 -10.67 0t-10.67 0t-10.67 0t-10.67 0t-10.67 0t-10.67 0Z"/></svg>
+      Ghost
+    </a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#faq">FAQ</a>
+      <a class="gh" href="https://github.com/OWNER/ghost-terminal">GitHub</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <div>
+      <h1>The terminal your <em>screen share can't see.</em></h1>
+      <p class="lead">Ghost is a free macOS window for Claude Code, Codex, Gemini CLI and other coding assistants. It sits on your screen while you present. You see it; Zoom, Teams, Meet and recordings don't.</p>
+      <div class="cmd" id="install-cmd">
+        <code>curl -fsSL https://OWNER.github.io/ghost-terminal/install.sh | bash</code>
+        <button class="copy" data-copy="curl -fsSL https://OWNER.github.io/ghost-terminal/install.sh | bash">Copy</button>
+      </div>
+      <div class="cta">
+        <a class="btn" href="https://github.com/OWNER/ghost-terminal/releases/latest/download/Ghost.dmg">Download for Mac</a>
+        <span class="meta">Free · open source · macOS 14 or later · Apple silicon &amp; Intel</span>
+      </div>
+    </div>
+    <div class="mascot" aria-hidden="true">
+      <div class="glow"></div>
+      <div class="shadow"></div>
+      <svg viewBox="0 0 64 72">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6ccff"/><stop offset="1" stop-color="#9d85ff"/></linearGradient></defs>
+        <path fill="url(#g)" d="M0 32C0 14.3 14.3 0 32 0S64 14.3 64 32V66q-5.33 -7 -10.67 0t-10.67 0t-10.67 0t-10.67 0t-10.67 0t-10.67 0Z"/>
+        <ellipse class="eye" cx="22" cy="30" rx="5" ry="7" fill="#0b0a10"/>
+        <ellipse class="eye" cx="42" cy="30" rx="5" ry="7" fill="#0b0a10"/>
+      </svg>
+    </div>
+  </header>
+
+  <section>
+    <h2>What you see vs. what they see</h2>
+    <p class="sub">macOS lets an app keep its windows out of screen capture. Ghost does that for every window it opens, including its settings and the quick prompt bar.</p>
+    <div class="split">
+      <div class="screen">
+        <div class="label"><b>Your screen</b></div>
+        <div class="desk">
+          <div class="slide"><h4>Q3 roadmap</h4><div class="bar" style="width:80%"></div><div class="bar" style="width:62%"></div><div class="bar" style="width:70%"></div></div>
+          <div class="ghostwin"><span class="p">&gt;</span> add retry to the payment client<br>⏺ Reading src/client.ts…<br>⏺ Added backoff with 3 retries<br><span class="p">&gt;</span> _</div>
+        </div>
+      </div>
+      <div class="screen">
+        <div class="label"><b>Your shared screen</b> <span class="rec">Recording</span></div>
+        <div class="desk">
+          <div class="slide"><h4>Q3 roadmap</h4><div class="bar" style="width:80%"></div><div class="bar" style="width:62%"></div><div class="bar" style="width:70%"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <h2>Built for working while you present</h2>
+    <p class="sub">Everything is reachable from the keyboard, so you never have to click into Ghost mid-sentence.</p>
+    <div class="grid">
+      <div class="card"><div class="ic">◐</div><h3>Hidden from capture</h3><p>Not in screen shares, recordings or screenshots, including the setup and quick prompt windows. No Dock icon either.</p></div>
+      <div class="card"><div class="ic">✦</div><h3>Your assistant, ready</h3><p>Every tab opens Claude Code, Codex, Gemini, Copilot or your own command in your project folder.</p></div>
+      <div class="card"><div class="ic">⌘</div><h3>One shortcut away</h3><p><kbd>⌃⌥⌘O</kbd> shows or hides Ghost from any app. <kbd>⌃⌥⌘P</kbd> hides everything instantly.</p></div>
+      <div class="card"><div class="ic">◉</div><h3>Talk instead of type</h3><p>Words appear as you speak. Say “send it” to send or “scratch that” to start over.</p></div>
+      <div class="card"><div class="ic">▭</div><h3>Quick prompt bar</h3><p><kbd>⌃⌥⌘Space</kbd> opens a one-line box to ask your assistant something, without leaving your slides.</p></div>
+      <div class="card"><div class="ic">●</div><h3>Knows when it's done</h3><p>A quiet dot and a pulsing ghost tell you when your assistant has finished. No sounds.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Works with the assistant you already use</h2>
+    <p class="sub">Ghost finds what's installed, tells you if you still need to sign in, and shows the official install command for anything missing. Pick a model or leave the default.</p>
+    <div class="chips">
+      <span class="chip">Claude Code <small>Anthropic</small></span>
+      <span class="chip">Codex CLI <small>OpenAI</small></span>
+      <span class="chip">Gemini CLI <small>Google</small></span>
+      <span class="chip">Copilot CLI <small>GitHub</small></span>
+      <span class="chip">Cursor Agent</span>
+      <span class="chip">opencode</span>
+      <span class="chip">Aider</span>
+      <span class="chip">Any command</span>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2>Install</h2>
+    <p class="sub"><b>Easiest:</b> paste this into Terminal. It downloads the latest Ghost, checks its SHA-256 fingerprint, and puts it in your Applications folder. It never asks for your password. <a href="install.sh">Read the script</a>.</p>
+    <div class="cmd">
+      <code>curl -fsSL https://OWNER.github.io/ghost-terminal/install.sh | bash</code>
+      <button class="copy" data-copy="curl -fsSL https://OWNER.github.io/ghost-terminal/install.sh | bash">Copy</button>
+    </div>
+
+    <p class="sub" style="margin-top:40px"><b>Or download the app</b> and drag Ghost to Applications. Ghost is free and isn't signed by Apple, so the first time you open it macOS asks you to confirm:</p>
+    <ol class="steps">
+      <li><div>Open <b>Ghost</b> from Applications. macOS says it “could not verify” Ghost. Click <b>Done</b>.</div></li>
+      <li><div>Open <b>System Settings › Privacy &amp; Security</b>, scroll down to the Ghost message and click <b>Open Anyway</b>.</div></li>
+      <li><div>Confirm with your Mac password. From then on Ghost opens normally.</div></li>
+    </ol>
+    <div class="cta"><a class="btn ghost" href="https://github.com/OWNER/ghost-terminal/releases/latest/download/Ghost.dmg">Download Ghost.dmg</a><a class="meta" href="https://github.com/OWNER/ghost-terminal/releases/latest">All releases &amp; checksums</a></div>
+
+    <h2 style="margin-top:56px">First launch</h2>
+    <ol class="steps">
+      <li><div>Pick your assistant (and a model, if you like). Ghost shows what's installed and signed in.</div></li>
+      <li><div>Choose the folder new tabs open in, and whether you want voice typing.</div></li>
+      <li><div>Press <kbd>⌃⌥⌘O</kbd> whenever you want Ghost. That's it.</div></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>Shortcuts</h2>
+    <table class="keys">
+      <tr><td><kbd>⌃⌥⌘O</kbd></td><td>Show / hide Ghost</td></tr>
+      <tr><td><kbd>⌃⌥⌘P</kbd></td><td>Panic hide: every Ghost window disappears, voice stops</td></tr>
+      <tr><td><kbd>⌃⌥⌘.</kbd></td><td>Voice on / off</td></tr>
+      <tr><td><kbd>⌃⌥⌘Space</kbd></td><td>Quick prompt bar</td></tr>
+      <tr><td><kbd>⌃⌥⌘,</kbd></td><td>Click-through: click what's behind Ghost</td></tr>
+    </table>
+    <p class="meta" style="margin-top:14px">All of them can be changed in Preferences.</p>
+  </section>
+
+  <section id="faq">
+    <h2>Questions</h2>
+    <details><summary>Is it really invisible in every meeting app?</summary><p>Ghost uses macOS's built-in way to keep a window out of screen capture. It has been tested with screen sharing, screen recording and screenshots on macOS 26. Other macOS versions and some recording apps may behave differently, so do a quick test recording before you rely on it. Ghost shows a shield badge when a known recorder is running.</p></details>
+    <details><summary>Does it hide my voice?</summary><p>No. The meeting hears your microphone as usual. Mute yourself in the meeting before using voice typing.</p></details>
+    <details><summary>Why does macOS warn me when I open it?</summary><p>Apple only vouches for apps from paid developer accounts. Ghost is free and open source, so it isn't on that list. The install command avoids the warning; with the download you confirm once in Privacy &amp; Security. You can read the source and build it yourself from GitHub.</p></details>
+    <details><summary>Why does it ask for Microphone permission again after updating?</summary><p>Because Ghost isn't signed by Apple, macOS treats each new version as a new app for permissions. Allow it once after each update.</p></details>
+    <details><summary>Does Ghost see my code, keys or passwords?</summary><p>No. Ghost runs your assistant in a normal shell on your Mac and sends nothing anywhere. It never reads API keys, only checks whether one is set, to tell you if you're signed in. Voice uses Apple's speech recognition.</p></details>
+    <details><summary>How do I uninstall it?</summary><p>Quit Ghost (⌘Q) and move <code>~/Applications/Ghost.app</code> to the Trash.</p></details>
+  </section>
+
+  <footer>
+    <span>Ghost is free and open source (MIT). Not affiliated with Apple, Anthropic, OpenAI, Google or GitHub.</span>
+    <a href="https://github.com/OWNER/ghost-terminal">github.com/OWNER/ghost-terminal</a>
+  </footer>
+</div>
+<script>
+  document.querySelectorAll("button.copy").forEach(b => b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Copied"; }
+    catch { b.textContent = "Select & copy"; }
+    setTimeout(() => b.textContent = "Copy", 1600);
+  }));
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+.build/
+build/
+capture-out/
+.DS_Store
+build.noindex/
+dist/
