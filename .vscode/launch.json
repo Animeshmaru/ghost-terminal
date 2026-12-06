@@ -1,0 +1,44 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ghost-terminal}",
+            "name": "Debug GhostTerminal",
+            "target": "GhostTerminal",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug GhostTerminal"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ghost-terminal}",
+            "name": "Release GhostTerminal",
+            "target": "GhostTerminal",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release GhostTerminal"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ghost-terminal}",
+            "name": "Debug ghost-capture-test",
+            "target": "ghost-capture-test",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug ghost-capture-test"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ghost-terminal}",
+            "name": "Release ghost-capture-test",
+            "target": "ghost-capture-test",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release ghost-capture-test"
+        }
+    ]
+}

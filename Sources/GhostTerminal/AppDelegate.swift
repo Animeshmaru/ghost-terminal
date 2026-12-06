@@ -286,7 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "-": Settings.shared.fontSize -= 1
             case "]" where shift && isMain, "}" where isMain: self.term.selectNext(1)
             case "[" where shift && isMain, "{" where isMain: self.term.selectNext(-1)
-            case "1", "2", "3", "4", "5", "6", "7", "8", "9" where isMain:
+            case _ where isMain && key.count == 1 && "123456789".contains(key):
                 self.term.select(Int(key)! - 1)
             default: return e
             }
@@ -322,6 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let s = Settings.shared
         let m = NSMenu()
         m.autoenablesItems = false
+        @discardableResult
         func item(_ title: String, _ action: Selector, key: String = "", on: Bool? = nil) -> NSMenuItem {
             let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
             i.target = self

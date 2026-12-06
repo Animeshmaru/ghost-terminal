@@ -22,8 +22,6 @@ final class VoiceInput {
     /// Bumped on every new recognition, so a late timer from an earlier one can't end the current one.
     private var session = 0
 
-    func toggle() { isListening ? stop() : start() }
-
     func start() {
         guard !isListening else { return }
         authorize { [weak self] ok, message in
