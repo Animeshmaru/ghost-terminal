@@ -108,14 +108,13 @@ final class Settings {
             "voiceAutoEnter": false,
             "verifiedRecorders": ["macOS Screenshot / Recording"],
             "quietClaude": true,
-            "assistantModel": "",
             "onboarded": false,
         ])
         // Older Ghost versions stored only a start command: carry that choice over.
         if d.string(forKey: "assistantID") == nil {
             let cmd = d.string(forKey: "startCommand") ?? "claude"
             let id = !d.bool(forKey: "runStartCommand") ? "shell"
-                : Assistant.all.first { $0.command == cmd }?.id ?? (cmd.isEmpty ? "shell" : "custom")
+                : Assistant.all.first { $0.command == cmd }?.id ?? "shell"
             d.set(id, forKey: "assistantID")
         }
     }
@@ -138,12 +137,8 @@ final class Settings {
     var voiceAutoEnter: Bool { get { d.bool(forKey: "voiceAutoEnter") } set { set(newValue, "voiceAutoEnter") } }
     /// Folder new tabs open in (falls back to home if it doesn't exist).
     var startFolder: String { get { d.string(forKey: "startFolder") ?? NSHomeDirectory() } set { set(newValue, "startFolder") } }
-    /// Command for the "Custom command" assistant; you get a shell when it exits.
-    var startCommand: String { get { d.string(forKey: "startCommand") ?? "" } set { set(newValue, "startCommand") } }
-    /// Which assistant each new tab opens (see Assistant.all, plus "shell" and "custom").
+    /// Which assistant each new tab opens (see Assistant.all, or "shell").
     var assistantID: String { get { d.string(forKey: "assistantID") ?? "claude" } set { set(newValue, "assistantID") } }
-    /// Model passed to the assistant's --model flag; empty = the tool's default.
-    var assistantModel: String { get { d.string(forKey: "assistantModel") ?? "" } set { set(newValue, "assistantModel") } }
     /// The first-run setup has been completed.
     var onboarded: Bool { get { d.bool(forKey: "onboarded") } set { set(newValue, "onboarded") } }
     var verifiedRecorders: Set<String> {

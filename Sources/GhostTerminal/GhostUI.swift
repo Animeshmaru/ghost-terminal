@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 
 // Ghost's own controls. Design rules used throughout (see README › Design):
 // one accent colour, quiet secondary text, 8-pt spacing grid, 28-pt hit targets, hover + pressed
@@ -30,6 +31,37 @@ final class GhostGlyph: NSView {
             }
         }
     }
+    /// Idle glide: drifts up and down with a slight sway and blinks now and then (welcome screen).
+    var floating = false {
+        didSet {
+            guard floating != oldValue else { return }
+            startOrStopFloating()
+        }
+    }
+    private var blinkTimer: Timer?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        startOrStopFloating()
+    }
+
+    private func startOrStopFloating() {
+        wantsLayer = true
+        layer?.removeAnimation(forKey: "float")
+        blinkTimer?.invalidate()
+        blinkTimer = nil
+        guard floating, window != nil else { return }
+        let glide = CAKeyframeAnimation(keyPath: "transform.translation")
+        glide.values = [CGSize(width: 0, height: 0), CGSize(width: 3, height: 7), CGSize(width: 0, height: 10),
+                        CGSize(width: -3, height: 7), CGSize(width: 0, height: 0)].map { NSValue(size: $0) }
+        glide.keyTimes = [0, 0.25, 0.5, 0.75, 1]
+        glide.duration = 4
+        glide.repeatCount = .infinity
+        glide.calculationMode = .cubic
+        layer?.add(glide, forKey: "float")
+        blinkTimer = Timer.scheduledTimer(withTimeInterval: 3.6, repeats: true) { [weak self] _ in self?.blink() }
+    }
+
     /// Where the eyes look (-1…1 on each axis) and whether they're mid-blink.
     private var gaze = CGPoint.zero { didSet { needsDisplay = true } }
     private var blinking = false { didSet { needsDisplay = true } }
@@ -330,5 +362,84 @@ final class HeaderView: NSView {
     override var mouseDownCanMoveWindow: Bool { true }
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 { window?.performZoom(nil) } else { window?.performDrag(with: event) }
+    }
+}
+
+/// Click, then press a new shortcut (needs two or more of ⌃ ⌥ ⇧ ⌘). Esc cancels.
+final class ShortcutRecorder: NSButton {
+    let hotkeyAction: HotkeyAction
+    /// Return an error to show (and keep the old shortcut), or nil when the new one was saved.
+    var onChange: ((Hotkey) -> String?)?
+    /// Ghost's own hotkeys are paused while recording, so pressing one doesn't trigger it.
+    var onRecording: ((Bool) -> Void)?
+    var onMessage: ((String) -> Void)?
+    private var monitor: Any?
+    private let look: Theme
+
+    init(action: HotkeyAction, look: Theme) {
+        hotkeyAction = action
+        self.look = look
+        super.init(frame: .zero)
+        isBordered = false
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        target = self
+        self.action = #selector(startRecording)
+        toolTip = "Click, then press a new shortcut"
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: 120).isActive = true
+        heightAnchor.constraint(equalToConstant: 26).isActive = true
+        show(Settings.shared.hotkey(action).display, recording: false)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func show(_ text: String, recording: Bool) {
+        attributedTitle = NSAttributedString(string: text, attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium),
+            .foregroundColor: recording ? look.foreground : look.accent,
+        ])
+        layer?.backgroundColor = (recording ? look.accent.withAlphaComponent(0.25) : look.foreground.withAlphaComponent(0.08)).cgColor
+        layer?.borderWidth = recording ? 1 : 0
+        layer?.borderColor = look.accent.cgColor
+    }
+
+    @objc private func startRecording() {
+        guard monitor == nil else { return }
+        show("Press keys…", recording: true)
+        onRecording?(true)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            self?.handle(e)
+            return nil
+        }
+    }
+
+    private func handle(_ e: NSEvent) {
+        if e.keyCode == 53 { stop(); return }   // Esc
+        let f = e.modifierFlags
+        var mods: UInt32 = 0
+        if f.contains(.control) { mods |= UInt32(controlKey) }
+        if f.contains(.option) { mods |= UInt32(optionKey) }
+        if f.contains(.shift) { mods |= UInt32(shiftKey) }
+        if f.contains(.command) { mods |= UInt32(cmdKey) }
+        guard mods.nonzeroBitCount >= 2 else {
+            onMessage?("Use at least two of ⌃ ⌥ ⇧ ⌘, so it doesn't clash with normal typing.")
+            return
+        }
+        guard Hotkey.keyNames.contains(where: { UInt16($0.1) == e.keyCode }) else {
+            onMessage?("Use a letter, number, Space, . , or `.")
+            return
+        }
+        let hk = Hotkey(keyCode: UInt32(e.keyCode), modifiers: mods)
+        stop()
+        if let error = onChange?(hk) { onMessage?(error) } else { onMessage?("") }
+        show(Settings.shared.hotkey(hotkeyAction).display, recording: false)
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        show(Settings.shared.hotkey(hotkeyAction).display, recording: false)
+        onRecording?(false)
     }
 }

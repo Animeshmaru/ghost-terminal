@@ -145,8 +145,7 @@ final class PreferencesController: NSObject {
     }
     private func updateAssistantLabel() {
         let a = Assistant.find(s.assistantID)
-        let model = s.assistantModel.isEmpty ? "" : " · \(s.assistantModel)"
-        assistantLabel.stringValue = a.id == "custom" ? "Custom: \(s.startCommand)" : a.name + (a.modelFlag == nil ? "" : model)
+        assistantLabel.stringValue = a.name
     }
     @objc private func changeAssistant() {
         window.orderOut(nil)

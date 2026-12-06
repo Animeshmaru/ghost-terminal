@@ -106,6 +106,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.onboarding = nil
         }
         o.onClose = { [unowned self] in self.onboarding = nil }
+        o.onHotkeysChanged = { [unowned self] in self.registerHotkeys() }
+        o.onRecordingShortcut = { [unowned self] recording in
+            if recording {
+                for i in HotkeyAction.allCases.indices { HotkeyCenter.shared.unregister(id: UInt32(i + 1)) }
+            } else {
+                self.registerHotkeys()
+            }
+        }
         o.show(firstRun: firstRun)
     }
 
@@ -339,7 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item("Show / Hide Ghost   \(s.hotkey(.toggle).display)", #selector(menuToggle))
         item("Panic Hide   \(s.hotkey(.panic).display)", #selector(menuPanic))
         let assistant = Assistant.find(s.assistantID)
-        item(assistant.id == "shell" ? "New Tab   ⌘T" : "New Tab (\(assistant.isRealTool ? assistant.name : s.startCommand))   ⌘T", #selector(menuNewTab))
+        item(assistant.isRealTool ? "New Tab (\(assistant.name))   ⌘T" : "New Tab   ⌘T", #selector(menuNewTab))
         item("New Plain Shell Tab", #selector(menuNewPlainTab))
         item("Choose Assistant…", #selector(menuChooseAssistant))
         m.addItem(.separator())

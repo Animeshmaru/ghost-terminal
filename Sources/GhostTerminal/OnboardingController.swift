@@ -1,37 +1,36 @@
 import AppKit
-import Carbon.HIToolbox
 
-/// First-run setup (and ⋯ › Choose Assistant…): welcome → choose assistant (+ model) → ready.
+/// First-run setup (and ⋯ › Choose Assistant…): welcome → default assistant → ready.
 /// Hidden from capture like every Ghost window. Ghost never installs anything or signs in for you:
 /// a missing tool gets its official install command typed into the first tab, ready for you to run.
 final class OnboardingController: NSObject, NSWindowDelegate {
-    let window = GhostWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 620))
+    let window = GhostWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 600))
     /// Called when setup finishes. `installCommand` is set when the chosen tool isn't installed yet.
     var onFinish: ((_ installCommand: String?) -> Void)?
+    /// Closing never saves anything: setup only finishes from the last page's button.
+    /// During first run Ghost keeps running quietly and shows setup again next time it's opened.
+    var onClose: (() -> Void)?
+    /// Re-registers Ghost's hotkeys; returns the ones another app already uses.
+    var onHotkeysChanged: (() -> [HotkeyAction])?
+    /// Pause Ghost's hotkeys while a new shortcut is being typed.
+    var onRecordingShortcut: ((Bool) -> Void)?
 
     private let s = Settings.shared
     private let page = NSView()
     private var status: AssistantStatus?
     private var selectedID: String
-    private var model: String
-    private var customCommand: String
-    private var voiceOn: Bool
     private var folder: String
     private var rows: [AssistantRow] = []
     private let detail = NSStackView()
-    private let modelBox = NSComboBox()
-    private let customField = NSTextField()
-    private var continueButton: NSButton?
+    private let shortcutMessage = NSTextField(labelWithString: "")
     private var firstRun = true
 
     private var look: Theme { s.theme }
     private var selected: Assistant { Assistant.find(selectedID) }
+    private var choices: [Assistant] { Assistant.all + [.shell] }
 
     override init() {
         selectedID = Settings.shared.assistantID
-        model = Settings.shared.assistantModel
-        customCommand = Settings.shared.startCommand
-        voiceOn = Settings.shared.voiceEnabled
         folder = Settings.shared.startFolder
         super.init()
         window.styleMask = [.titled, .closable, .fullSizeContentView]
@@ -55,8 +54,8 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         fx.addSubview(page)
         NSLayoutConstraint.activate([
             page.topAnchor.constraint(equalTo: fx.topAnchor, constant: 44),
-            page.leadingAnchor.constraint(equalTo: fx.leadingAnchor, constant: 40),
-            page.trailingAnchor.constraint(equalTo: fx.trailingAnchor, constant: -40),
+            page.leadingAnchor.constraint(equalTo: fx.leadingAnchor, constant: 44),
+            page.trailingAnchor.constraint(equalTo: fx.trailingAnchor, constant: -44),
             page.bottomAnchor.constraint(equalTo: fx.bottomAnchor, constant: -28),
         ])
         window.appearance = NSAppearance(named: look.dark ? .vibrantDark : .vibrantLight)
@@ -76,6 +75,7 @@ final class OnboardingController: NSObject, NSWindowDelegate {
     private func refreshStatus() {
         status = nil
         rows.forEach { $0.update(status: nil) }
+        updateDetail()
         AssistantStatus.detect { [weak self] st in
             guard let self else { return }
             self.status = st
@@ -91,16 +91,26 @@ final class OnboardingController: NSObject, NSWindowDelegate {
 
     // MARK: Pages
 
-    private func setPage(_ views: [NSView], buttons: [NSButton]) {
+    private func setPage(_ views: [NSView], buttons: [NSButton], centered: Bool = false) {
         page.subviews.forEach { $0.removeFromSuperview() }
         let body = NSStackView(views: views)
         body.orientation = .vertical
-        body.alignment = .leading
+        body.alignment = centered ? .centerX : .leading
         body.spacing = 14
         body.translatesAutoresizingMaskIntoConstraints = false
-        let bar = NSStackView(views: [NSView()] + buttons)
+        // Every footer button is the same size; the last one is the primary action.
+        for b in buttons {
+            b.controlSize = .large
+            b.translatesAutoresizingMaskIntoConstraints = false
+            b.widthAnchor.constraint(equalToConstant: 128).isActive = true
+        }
+        if let main = buttons.last {
+            main.keyEquivalent = "\r"
+            main.bezelColor = look.accent
+        }
+        let bar = NSStackView(views: (centered ? [] : [NSView()]) + buttons)
         bar.orientation = .horizontal
-        bar.spacing = 10
+        bar.spacing = 12
         bar.translatesAutoresizingMaskIntoConstraints = false
         page.addSubview(body)
         page.addSubview(bar)
@@ -108,36 +118,65 @@ final class OnboardingController: NSObject, NSWindowDelegate {
             body.topAnchor.constraint(equalTo: page.topAnchor),
             body.leadingAnchor.constraint(equalTo: page.leadingAnchor),
             body.trailingAnchor.constraint(equalTo: page.trailingAnchor),
-            bar.leadingAnchor.constraint(equalTo: page.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: page.trailingAnchor),
             bar.bottomAnchor.constraint(equalTo: page.bottomAnchor),
             body.bottomAnchor.constraint(lessThanOrEqualTo: bar.topAnchor, constant: -16),
         ])
-        for v in views where v is NSStackView || v is NSScrollView || v is NSBox {
+        if centered {
+            bar.centerXAnchor.constraint(equalTo: page.centerXAnchor).isActive = true
+        } else {
+            NSLayoutConstraint.activate([bar.leadingAnchor.constraint(equalTo: page.leadingAnchor),
+                                         bar.trailingAnchor.constraint(equalTo: page.trailingAnchor)])
+        }
+        for v in views where v.identifier == fullWidth {
             v.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
         }
     }
 
+    private let fullWidth = NSUserInterfaceItemIdentifier("fullWidth")
+
     private func showWelcome() {
         let glyph = GhostGlyph()
         glyph.color = look.accent
+        glyph.floating = true
         glyph.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([glyph.widthAnchor.constraint(equalToConstant: 56),
-                                     glyph.heightAnchor.constraint(equalToConstant: 63)])
-        let features = [
-            feature("eye.slash", "Hidden from screen shares and recordings", "You see Ghost. Zoom, Teams, Meet and recorders don't."),
-            feature("sparkles", "Your AI assistant, ready in every tab", "Claude Code, Codex, Gemini, Copilot and more."),
-            feature("keyboard", "Always one shortcut away", "\(s.hotkey(.toggle).display) shows or hides it from any app. \(s.hotkey(.panic).display) hides everything at once."),
-            feature("mic", "Talk instead of typing", "\(s.hotkey(.voice).display) turns voice on and off. Words appear as you speak."),
-        ]
-        setPage([glyph, spacer(4), title("Welcome to Ghost"),
-                 subtitle("A private window for your coding assistant. Set it up in under a minute."),
-                 spacer(8)] + features,
-                buttons: [primary("Get Started", #selector(goChoose))])
+        NSLayoutConstraint.activate([glyph.widthAnchor.constraint(equalToConstant: 64),
+                                     glyph.heightAnchor.constraint(equalToConstant: 72)])
+        // Room for the glide, so the ghost never touches the title.
+        let stage = NSView()
+        stage.translatesAutoresizingMaskIntoConstraints = false
+        stage.addSubview(glyph)
+        NSLayoutConstraint.activate([
+            stage.heightAnchor.constraint(equalToConstant: 96), stage.widthAnchor.constraint(equalToConstant: 96),
+            glyph.centerXAnchor.constraint(equalTo: stage.centerXAnchor),
+            glyph.bottomAnchor.constraint(equalTo: stage.bottomAnchor, constant: -6),
+        ])
+
+        let heading = title("Welcome to Ghost")
+        heading.alignment = .center
+        let intro = subtitle("A private window for your coding assistant.\nYou see it. Your screen share doesn't.")
+        intro.alignment = .center
+
+        let features = NSStackView(views: [
+            feature("eye.slash", "Invisible in screen shares", "Zoom, Teams, Meet, recordings and screenshots don't see it."),
+            feature("sparkles", "Your assistant in every tab", "Claude Code, Codex, Gemini or Cursor, opened in your project."),
+            feature("waveform", "Talk instead of typing", "Dictate a prompt and watch the words appear."),
+            feature("checkmark.circle", "Knows when it's done", "A quiet signal when your assistant finishes. No sounds."),
+        ])
+        features.orientation = .vertical
+        features.alignment = .leading
+        features.spacing = 18
+        features.edgeInsets = NSEdgeInsets(top: 20, left: 22, bottom: 20, right: 22)
+        features.wantsLayer = true
+        features.layer?.cornerRadius = 14
+        features.layer?.backgroundColor = look.foreground.withAlphaComponent(0.05).cgColor
+        features.identifier = fullWidth
+
+        setPage([stage, heading, intro, spacer(6), features],
+                buttons: [button("Get Started", #selector(goChoose))], centered: true)
     }
 
     private func showChoose() {
-        rows = (Assistant.all + [.shell, .custom]).map { a in
+        rows = choices.map { a in
             let r = AssistantRow(assistant: a, look: look)
             r.onSelect = { [weak self] id in self?.select(id) }
             r.update(status: status)
@@ -146,49 +185,20 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         }
         let list = NSStackView(views: rows)
         list.orientation = .vertical
-        list.spacing = 2
-        list.translatesAutoresizingMaskIntoConstraints = false
-        let doc = FlippedView()
-        doc.translatesAutoresizingMaskIntoConstraints = false
-        doc.addSubview(list)
-        let scroll = NSScrollView()
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = false
-        scroll.documentView = doc
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            scroll.heightAnchor.constraint(equalToConstant: 268),
-            doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
-            list.topAnchor.constraint(equalTo: doc.topAnchor),
-            list.leadingAnchor.constraint(equalTo: doc.leadingAnchor),
-            list.trailingAnchor.constraint(equalTo: doc.trailingAnchor),
-            list.bottomAnchor.constraint(equalTo: doc.bottomAnchor),
-        ])
+        list.spacing = 4
+        list.identifier = fullWidth
         rows.forEach { $0.widthAnchor.constraint(equalTo: list.widthAnchor).isActive = true }
 
         detail.orientation = .vertical
         detail.alignment = .leading
         detail.spacing = 8
+        detail.identifier = fullWidth
 
-        modelBox.placeholderString = "Default"
-        modelBox.completes = true
-        modelBox.target = self
-        modelBox.action = #selector(modelChanged)
-        modelBox.delegate = self
-        modelBox.widthAnchor.constraint(equalToConstant: 200).isActive = true
-
-        customField.placeholderString = "e.g. claude --model opus"
-        customField.stringValue = customCommand
-        customField.delegate = self
-        customField.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-
-        let next = primary("Continue", #selector(goReady))
-        continueButton = next
-        var buttons = [next]
-        if firstRun { buttons.insert(plain("Back", #selector(goWelcome)), at: 0) }
-        setPage([title("Choose your assistant"),
-                 subtitle("Each new tab opens it in your start folder. Change it any time in ⋯ › Choose Assistant…"),
-                 scroll, detail],
+        var buttons = [button("Continue", #selector(goReady))]
+        if firstRun { buttons.insert(button("Back", #selector(goWelcome)), at: 0) }
+        setPage([title("Choose your default assistant"),
+                 subtitle("Every new tab opens it in your project folder. You can pick its model inside the tool, and change this any time in ⋯ › Choose Assistant…"),
+                 spacer(2), list, spacer(2), detail],
                 buttons: buttons)
         updateDetail()
     }
@@ -196,8 +206,7 @@ final class OnboardingController: NSObject, NSWindowDelegate {
     private func showReady() {
         let a = selected
         var notes: [NSView] = []
-        let installed = status?.installed(a) ?? true
-        if a.isRealTool && !installed {
+        if a.isRealTool && !(status?.installed(a) ?? true) {
             notes.append(note("arrow.down.circle", "\(a.name) isn't installed yet",
                               "Your first tab will have its install command typed in. Check it, then press Return.", warn: true))
         } else if a.isRealTool, let st = status, st.signIn(a) != .yes {
@@ -209,40 +218,60 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         folderLabel.textColor = look.foreground
         folderLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         folderLabel.tag = 42
-        let folderRow = NSStackView(views: [icon("folder"), folderLabel, NSView(), plain("Choose…", #selector(chooseFolder))])
-        folderRow.spacing = 8
+        let folderRow = NSStackView(views: [icon("folder"), folderLabel, NSView(), plainButton("Change…", #selector(chooseFolder))])
+        folderRow.spacing = 10
+        folderRow.identifier = fullWidth
 
-        let voice = NSButton(checkboxWithTitle: "Voice typing (asks for Microphone and Speech Recognition once)",
-                             target: self, action: #selector(toggleVoice(_:)))
-        voice.state = voiceOn ? .on : .off
-
-        let keys: [(HotkeyAction, String)] = [(.toggle, "Show / hide Ghost"), (.panic, "Panic hide"),
-                                              (.voice, "Voice on / off"), (.quickPrompt, "Quick prompt bar"),
-                                              (.clickThrough, "Click-through")]
-        let keyGrid = NSGridView(views: keys.map { action, name in
-            let k = NSTextField(labelWithString: s.hotkey(action).display)
-            k.font = .monospacedSystemFont(ofSize: 12, weight: .medium)
-            k.textColor = look.accent
+        let names: [(HotkeyAction, String)] = [(.toggle, "Show / hide Ghost"), (.panic, "Panic hide everything"),
+                                               (.voice, "Voice on / off"), (.quickPrompt, "Quick prompt bar"),
+                                               (.clickThrough, "Click-through")]
+        let keyGrid = NSGridView(views: names.map { action, name in
+            let r = ShortcutRecorder(action: action, look: look)
+            r.onRecording = { [weak self] on in self?.onRecordingShortcut?(on) }
+            r.onMessage = { [weak self] msg in self?.showShortcutMessage(msg) }
+            r.onChange = { [weak self] hk in self?.apply(hk, to: action) }
             let n = NSTextField(labelWithString: name)
-            n.textColor = look.dim
-            return [k, n]
+            n.textColor = look.foreground
+            return [r, n]
         })
-        keyGrid.rowSpacing = 6
-        keyGrid.columnSpacing = 16
+        keyGrid.rowSpacing = 8
+        keyGrid.columnSpacing = 14
+        keyGrid.rowAlignment = .firstBaseline
+        shortcutMessage.stringValue = ""
+        shortcutMessage.textColor = .systemOrange
+        shortcutMessage.font = .systemFont(ofSize: 11)
 
-        let tip = subtitle("Tip: the meeting still hears your microphone. Mute it there before dictating.")
-        setPage([title("You're all set"),
-                 subtitle("Opening \(a.isRealTool ? a.name : a.id == "custom" ? "your command" : "a plain shell") in:"),
-                 folderRow] + notes + [spacer(2), voice, spacer(2), sectionLabel("SHORTCUTS"), keyGrid, spacer(2), tip],
-                buttons: [plain("Back", #selector(goChoose)), primary(firstRun ? "Open Ghost" : "Open New Tab", #selector(finish))])
+        let assistantText = a.isRealTool ? "New tabs open \(a.name) in:" : "New tabs open a plain shell in:"
+        setPage([title("You're all set"), subtitle(assistantText), folderRow] + notes
+                + [spacer(4), sectionLabel("SHORTCUTS"), subtitle("These work from any app. Click one to change it."),
+                   keyGrid, shortcutMessage],
+                buttons: [button("Back", #selector(goChoose)), button(firstRun ? "Open Ghost" : "Open New Tab", #selector(finish))])
     }
+
+    // MARK: Shortcuts
+
+    /// Saves a new shortcut unless another Ghost action or another app already uses it.
+    private func apply(_ hk: Hotkey, to action: HotkeyAction) -> String? {
+        if let other = HotkeyAction.allCases.first(where: { $0 != action && s.hotkey($0) == hk }) {
+            return "\(hk.display) is already used for “\(other.title)”."
+        }
+        let old = s.hotkey(action)
+        s.setHotkey(hk, for: action)
+        if onHotkeysChanged?().contains(action) == true {
+            s.setHotkey(old, for: action)
+            _ = onHotkeysChanged?()
+            return "\(hk.display) is taken by another app. Try a different one."
+        }
+        return nil
+    }
+
+    private func showShortcutMessage(_ msg: String) { shortcutMessage.stringValue = msg }
 
     // MARK: Choose page state
 
     private func select(_ id: String) {
         selectedID = id
         rows.forEach { $0.isSelected = $0.assistant.id == id }
-        if id != s.assistantID { model = "" }
         updateDetail()
     }
 
@@ -250,63 +279,34 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         guard !rows.isEmpty else { return }
         detail.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let a = selected
-        continueButton?.isEnabled = true
-
-        switch a.id {
-        case "shell":
+        guard a.isRealTool else {
             detail.addArrangedSubview(subtitle("Tabs open a normal shell. Start any tool yourself."))
-        case "custom":
-            detail.addArrangedSubview(subtitle("Command to run in each new tab:"))
-            detail.addArrangedSubview(customField)
-            customField.widthAnchor.constraint(equalTo: detail.widthAnchor).isActive = true
-            continueButton?.isEnabled = !customCommand.trimmingCharacters(in: .whitespaces).isEmpty
-        default:
-            guard let st = status else {
-                detail.addArrangedSubview(subtitle("Checking what's installed…"))
-                return
-            }
-            if !st.installed(a) {
-                detail.addArrangedSubview(subtitle("\(a.name) isn't installed. Install it from Terminal or your first Ghost tab:"))
-                let cmd = NSTextField(labelWithString: a.install)
-                cmd.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-                cmd.isSelectable = true
-                cmd.textColor = look.foreground
-                cmd.lineBreakMode = .byTruncatingTail
-                cmd.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-                let copy = plain("Copy", #selector(copyInstall))
-                let guide = plain("Install Guide", #selector(openDocs))
-                let again = plain("Check Again", #selector(checkAgain))
-                let row = NSStackView(views: [cmd, NSView(), copy, guide, again])
-                row.spacing = 6
-                detail.addArrangedSubview(row)
-                row.widthAnchor.constraint(equalTo: detail.widthAnchor).isActive = true
-            } else {
-                let path = (st.paths[a.command].map { ($0 as NSString).abbreviatingWithTildeInPath }) ?? a.command
-                let signIn: String
-                switch st.signIn(a) {
-                case .yes: signIn = "Signed in."
-                case .no: signIn = a.signIn
-                case .unknown: signIn = a.signIn
-                }
-                detail.addArrangedSubview(subtitle("Found at \(path). \(signIn)"))
-            }
-            if a.modelFlag != nil {
-                modelBox.removeAllItems()
-                modelBox.addItems(withObjectValues: a.modelSuggestions)
-                modelBox.stringValue = model
-                let hint = NSTextField(labelWithString: a.modelSuggestions.isEmpty
-                                       ? "Type a model name, or leave empty for \(a.name)'s default."
-                                       : "Pick one, type any model name, or leave empty for the default.")
-                hint.textColor = look.dim
-                hint.font = .systemFont(ofSize: 11)
-                let row = NSStackView(views: [label("Model"), modelBox, hint])
-                row.spacing = 10
-                detail.addArrangedSubview(row)
-            }
+            return
+        }
+        guard let st = status else {
+            detail.addArrangedSubview(subtitle("Checking what's installed…"))
+            return
+        }
+        if !st.installed(a) {
+            detail.addArrangedSubview(subtitle("\(a.name) isn't installed. Install it with:"))
+            let cmd = NSTextField(labelWithString: a.install)
+            cmd.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+            cmd.isSelectable = true
+            cmd.textColor = look.foreground
+            cmd.lineBreakMode = .byTruncatingTail
+            cmd.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            let row = NSStackView(views: [cmd, NSView(), plainButton("Copy", #selector(copyInstall)),
+                                          plainButton("Guide", #selector(openDocs)), plainButton("Check Again", #selector(checkAgain))])
+            row.spacing = 6
+            detail.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: detail.widthAnchor).isActive = true
+            detail.addArrangedSubview(subtitle("Or continue: your first tab will have the command typed in for you."))
+        } else {
+            let path = st.paths[a.command].map { ($0 as NSString).abbreviatingWithTildeInPath } ?? a.command
+            detail.addArrangedSubview(subtitle("Found at \(path). " + (st.signIn(a) == .yes ? "Signed in." : a.signIn)))
         }
     }
 
-    @objc private func modelChanged() { model = Launch.cleanModel(modelBox.stringValue) }
     @objc private func copyInstall() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(selected.install, forType: .string)
@@ -320,10 +320,7 @@ final class OnboardingController: NSObject, NSWindowDelegate {
 
     @objc private func goWelcome() { showWelcome() }
     @objc private func goChoose() { showChoose() }
-    @objc private func goReady() {
-        modelChanged()
-        showReady()
-    }
+    @objc private func goReady() { showReady() }
 
     @objc private func chooseFolder() {
         let panel = NSOpenPanel()
@@ -339,32 +336,24 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         }
     }
 
-    @objc private func toggleVoice(_ b: NSButton) { voiceOn = b.state == .on }
-
     @objc private func finish() {
         let a = selected
         s.assistantID = a.id
-        s.assistantModel = a.modelFlag == nil ? "" : model
-        if a.id == "custom" { s.startCommand = customCommand.trimmingCharacters(in: .whitespacesAndNewlines) }
         var isDir: ObjCBool = false
         s.startFolder = FileManager.default.fileExists(atPath: folder, isDirectory: &isDir) && isDir.boolValue ? folder : NSHomeDirectory()
-        s.voiceEnabled = voiceOn
         s.onboarded = true
         let needsInstall = a.isRealTool && !(status?.installed(a) ?? true)
         window.orderOut(nil)
         onFinish?(needsInstall ? a.install : nil)
     }
 
-    /// Closing never saves anything: setup only finishes from the last page's button.
-    /// During first run Ghost keeps running quietly and shows setup again next time it's opened.
-    var onClose: (() -> Void)?
     func windowWillClose(_ notification: Notification) { onClose?() }
 
     // MARK: Small builders
 
     private func title(_ t: String) -> NSTextField {
         let l = NSTextField(labelWithString: t)
-        l.font = .systemFont(ofSize: 24, weight: .semibold)
+        l.font = .systemFont(ofSize: 26, weight: .semibold)
         l.textColor = look.foreground
         return l
     }
@@ -381,11 +370,6 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         l.textColor = look.dim
         return l
     }
-    private func label(_ t: String) -> NSTextField {
-        let l = NSTextField(labelWithString: t)
-        l.textColor = look.foreground
-        return l
-    }
     private func spacer(_ h: CGFloat) -> NSView {
         let v = NSView()
         v.heightAnchor.constraint(equalToConstant: h).isActive = true
@@ -399,10 +383,26 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         v.widthAnchor.constraint(equalToConstant: 22).isActive = true
         return v
     }
+    /// Welcome-page row: icon in a soft tile, vertically centred on its two lines of text.
     private func feature(_ symbol: String, _ head: String, _ body: String) -> NSView {
-        note(symbol, head, body, warn: false)
+        let tile = NSView()
+        tile.wantsLayer = true
+        tile.layer?.cornerRadius = 9
+        tile.layer?.backgroundColor = look.accent.withAlphaComponent(0.16).cgColor
+        let img = icon(symbol)
+        img.translatesAutoresizingMaskIntoConstraints = false
+        tile.addSubview(img)
+        tile.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            tile.widthAnchor.constraint(equalToConstant: 34), tile.heightAnchor.constraint(equalToConstant: 34),
+            img.centerXAnchor.constraint(equalTo: tile.centerXAnchor), img.centerYAnchor.constraint(equalTo: tile.centerYAnchor),
+        ])
+        return textRow(leading: tile, head, body)
     }
     private func note(_ symbol: String, _ head: String, _ body: String, warn: Bool) -> NSView {
+        textRow(leading: icon(symbol, color: warn ? .systemOrange : nil), head, body)
+    }
+    private func textRow(leading: NSView, _ head: String, _ body: String) -> NSView {
         let h = NSTextField(labelWithString: head)
         h.font = .systemFont(ofSize: 13, weight: .semibold)
         h.textColor = look.foreground
@@ -411,42 +411,22 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         text.orientation = .vertical
         text.alignment = .leading
         text.spacing = 2
-        let row = NSStackView(views: [icon(symbol, color: warn ? .systemOrange : nil), text])
-        row.alignment = .top
-        row.spacing = 12
+        let row = NSStackView(views: [leading, text])
+        row.alignment = .centerY
+        row.spacing = 14
         return row
     }
-    private func primary(_ t: String, _ action: Selector) -> NSButton {
-        let b = NSButton(title: t, target: self, action: action)
-        b.bezelStyle = .rounded
-        b.keyEquivalent = "\r"
-        b.bezelColor = look.accent
-        b.controlSize = .large
-        return b
-    }
-    private func plain(_ t: String, _ action: Selector) -> NSButton {
+    private func button(_ t: String, _ action: Selector) -> NSButton {
         let b = NSButton(title: t, target: self, action: action)
         b.bezelStyle = .rounded
         return b
     }
-}
-
-extension OnboardingController: NSComboBoxDelegate, NSTextFieldDelegate {
-    func controlTextDidChange(_ obj: Notification) {
-        if (obj.object as? NSTextField) === customField {
-            customCommand = customField.stringValue
-            continueButton?.isEnabled = !customCommand.trimmingCharacters(in: .whitespaces).isEmpty
-        } else if (obj.object as? NSComboBox) === modelBox {
-            modelChanged()
-        }
+    private func plainButton(_ t: String, _ action: Selector) -> NSButton {
+        let b = NSButton(title: t, target: self, action: action)
+        b.bezelStyle = .rounded
+        b.controlSize = .small
+        return b
     }
-    func comboBoxSelectionDidChange(_ notification: Notification) {
-        DispatchQueue.main.async { self.modelChanged() }
-    }
-}
-
-private final class FlippedView: NSView {
-    override var isFlipped: Bool { true }
 }
 
 /// One choice in the assistant list: radio mark, name, maker and an install/sign-in badge.
@@ -464,26 +444,26 @@ private final class AssistantRow: NSView {
         self.look = look
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 8
+        layer?.cornerRadius = 10
         translatesAutoresizingMaskIntoConstraints = false
 
         let name = NSTextField(labelWithString: assistant.name)
-        name.font = .systemFont(ofSize: 13, weight: .medium)
+        name.font = .systemFont(ofSize: 14, weight: .medium)
         name.textColor = look.foreground
         let maker = NSTextField(labelWithString: assistant.maker)
-        maker.font = .systemFont(ofSize: 11)
+        maker.font = .systemFont(ofSize: 12)
         maker.textColor = look.dim
         badge.font = .systemFont(ofSize: 11, weight: .medium)
         badge.alignment = .right
 
         let row = NSStackView(views: [mark, name, maker, NSView(), badge])
-        row.spacing = 8
+        row.spacing = 10
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 32),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            heightAnchor.constraint(equalToConstant: 40),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
             mark.widthAnchor.constraint(equalToConstant: 16),
         ])
@@ -517,10 +497,10 @@ private final class AssistantRow: NSView {
     private func refresh() {
         let symbol = isSelected ? "largecircle.fill.circle" : "circle"
         mark.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular))
         mark.contentTintColor = isSelected ? look.accent : look.dim
         let bg: NSColor = isSelected ? look.accent.withAlphaComponent(0.18)
-            : hovering ? look.foreground.withAlphaComponent(0.06) : .clear
+            : hovering ? look.foreground.withAlphaComponent(0.06) : look.foreground.withAlphaComponent(0.03)
         layer?.backgroundColor = bg.cgColor
         setAccessibilityValue(isSelected)
     }

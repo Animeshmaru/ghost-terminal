@@ -50,8 +50,9 @@ Inside the window: ⌘T new tab · ⌘W close tab · ⌘1–9 / ⌘⇧[ ⌘⇧] 
 
 ## Features
 - **First-run setup:** a short three-step window (welcome, choose your assistant, ready). Reopen it any time from ⋯ › Choose Assistant… or Preferences.
-  - Ghost checks your login shell for Claude Code (`claude`), Codex CLI (`codex`), Gemini CLI (`gemini`), Copilot CLI (`copilot`), Cursor Agent (`cursor-agent`), opencode and Aider. Each shows **Ready**, **Sign-in needed**, **Installed** (sign-in can't be checked) or **Not installed**. You can also pick a plain shell or any custom command.
-  - Optional **model**: passed as `--model` (e.g. `opus`, `sonnet`, `haiku` for Claude). Leave empty for the tool's default.
+  - Choose your default assistant: Claude Code (`claude`), Codex CLI (`codex`), Gemini CLI (`gemini`), Cursor Agent (`cursor-agent`) or a plain shell. Ghost checks your login shell and shows each as **Ready**, **Sign-in needed**, **Installed** (sign-in can't be checked) or **Not installed**. Pick a model inside the tool itself (e.g. `/model` in Claude Code).
+  - The last page shows your global shortcuts; click one and press a new combination to change it.
+  - Closing the setup window saves nothing; Ghost shows setup again the next time you open it.
   - **Not installed:** the setup shows the official install command (Copy, Install Guide, Check Again). If you continue anyway, your first tab has the install command typed in for you to check and run with Return. Ghost never runs an installer by itself.
   - **Not signed in:** each tool runs its own sign-in the first time it starts; Ghost tells you what to expect. Ghost never sees your password or keys (it only checks whether a key variable is set, never its value).
   - **Tool missing later** (uninstalled, PATH changed): the tab prints how to install it instead of "command not found", and leaves you in a shell. If the tool exits with an error, the tab tells you how to start it again.

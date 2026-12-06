@@ -6,12 +6,10 @@ struct Assistant: Equatable {
     let id: String
     let name: String
     let maker: String
-    /// The command on PATH ("" for the plain shell / custom entries).
+    /// The command on PATH ("" for the plain shell).
     let command: String
     let install: String
     let docs: String
-    let modelFlag: String?
-    let modelSuggestions: [String]
     /// What happens when you aren't signed in yet.
     let signIn: String
     /// Files under ~ whose presence means you're signed in.
@@ -20,58 +18,34 @@ struct Assistant: Equatable {
     let keyVars: [String]
 
     static let shell = Assistant(id: "shell", name: "Plain shell", maker: "No assistant", command: "", install: "", docs: "",
-                                 modelFlag: nil, modelSuggestions: [], signIn: "", credentialFiles: [], keyVars: [])
-    static let custom = Assistant(id: "custom", name: "Custom command", maker: "Anything you type", command: "", install: "", docs: "",
-                                  modelFlag: nil, modelSuggestions: [], signIn: "", credentialFiles: [], keyVars: [])
+                                 signIn: "", credentialFiles: [], keyVars: [])
 
+    /// The tools Ghost offers. Model choice is left to each tool (e.g. /model inside Claude Code).
     static let all: [Assistant] = [
         Assistant(id: "claude", name: "Claude Code", maker: "Anthropic", command: "claude",
                   install: "curl -fsSL https://claude.ai/install.sh | bash",
                   docs: "https://docs.claude.com/en/docs/claude-code/setup",
-                  modelFlag: "--model", modelSuggestions: ["opus", "sonnet", "haiku"],
                   signIn: "Claude opens a sign-in page in your browser the first time it starts.",
                   credentialFiles: [".claude/.credentials.json"], keyVars: ["ANTHROPIC_API_KEY"]),
         Assistant(id: "codex", name: "Codex CLI", maker: "OpenAI", command: "codex",
                   install: "npm install -g @openai/codex",
                   docs: "https://github.com/openai/codex",
-                  modelFlag: "--model", modelSuggestions: [],
                   signIn: "Codex asks you to sign in with ChatGPT or an API key the first time it starts.",
                   credentialFiles: [".codex/auth.json"], keyVars: ["OPENAI_API_KEY"]),
         Assistant(id: "gemini", name: "Gemini CLI", maker: "Google", command: "gemini",
                   install: "npm install -g @google/gemini-cli",
                   docs: "https://github.com/google-gemini/gemini-cli",
-                  modelFlag: "--model", modelSuggestions: [],
                   signIn: "Gemini asks you to sign in with Google the first time it starts.",
                   credentialFiles: [".gemini/oauth_creds.json"], keyVars: ["GEMINI_API_KEY", "GOOGLE_API_KEY"]),
-        Assistant(id: "copilot", name: "Copilot CLI", maker: "GitHub", command: "copilot",
-                  install: "npm install -g @github/copilot",
-                  docs: "https://github.com/github/copilot-cli",
-                  modelFlag: "--model", modelSuggestions: [],
-                  signIn: "If Copilot says you're signed out, type /login inside it.",
-                  credentialFiles: [], keyVars: ["GH_TOKEN", "GITHUB_TOKEN"]),
         Assistant(id: "cursor", name: "Cursor Agent", maker: "Cursor", command: "cursor-agent",
                   install: "curl https://cursor.com/install -fsS | bash",
                   docs: "https://cursor.com/cli",
-                  modelFlag: "--model", modelSuggestions: [],
                   signIn: "If Cursor Agent says you're signed out, run: cursor-agent login",
                   credentialFiles: [], keyVars: ["CURSOR_API_KEY"]),
-        Assistant(id: "opencode", name: "opencode", maker: "Any model provider", command: "opencode",
-                  install: "curl -fsSL https://opencode.ai/install | bash",
-                  docs: "https://opencode.ai/docs",
-                  modelFlag: "--model", modelSuggestions: [],
-                  signIn: "Add a provider with: opencode auth login",
-                  credentialFiles: [".local/share/opencode/auth.json"], keyVars: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"]),
-        Assistant(id: "aider", name: "Aider", maker: "Any model provider", command: "aider",
-                  install: "python3 -m pip install aider-install && aider-install",
-                  docs: "https://aider.chat/docs/install.html",
-                  modelFlag: "--model", modelSuggestions: [],
-                  signIn: "Aider needs an API key, e.g. export ANTHROPIC_API_KEY=… in ~/.zshrc",
-                  credentialFiles: [], keyVars: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"]),
     ]
 
-    static func find(_ id: String) -> Assistant {
-        all.first { $0.id == id } ?? (id == "custom" ? custom : id == "shell" ? shell : all[0])
-    }
+    /// Unknown ids (e.g. from an older Ghost) fall back to the plain shell.
+    static func find(_ id: String) -> Assistant { all.first { $0.id == id } ?? shell }
 
     var isRealTool: Bool { !command.isEmpty }
 }
@@ -143,11 +117,6 @@ struct AssistantStatus {
 
 /// What a new tab runs. A missing tool prints how to install it instead of "command not found".
 enum Launch {
-    /// Characters allowed in a model name, so the field can't inject shell syntax.
-    static func cleanModel(_ s: String) -> String {
-        String(s.trimmingCharacters(in: .whitespaces).filter { $0.isLetter || $0.isNumber || "._:/-@".contains($0) })
-    }
-
     /// Single-quote for the shell.
     static func quote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 
@@ -155,40 +124,29 @@ enum Launch {
     static func current() -> (command: String?, env: [String: String]) {
         let s = Settings.shared
         let a = Assistant.find(s.assistantID)
-        switch a.id {
-        case "shell":
-            return (nil, [:])
-        case "custom":
-            let cmd = s.startCommand.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let first = cmd.split(separator: " ").first else { return (nil, [:]) }
-            let missing = "\n  Ghost: \"\(first)\" wasn't found on this Mac.\n  Check the command in ⋯ › Choose Assistant…\n\n"
-            return ("if command -v \(quote(String(first))) >/dev/null 2>&1; then \(cmd); else printf %s \(quote(missing)); fi", [:])
-        default:
-            var cmd = a.command
-            var env: [String: String] = [:]
-            let model = cleanModel(s.assistantModel)
-            if !model.isEmpty, let flag = a.modelFlag { cmd += " \(flag) \(model)" }
-            if a.id == "claude" && s.quietClaude {
-                // No spinner tips and no folder path in the banner. Permission mode stays yours (auto).
-                cmd += " --settings '{\"spinnerTipsEnabled\":false}'"
-                env["CLAUDE_CODE_HIDE_CWD"] = "1"
-                env["CLAUDE_CODE_DISABLE_TERMINAL_TITLE"] = "1"   // keep the folder name as the tab title
-            }
-            let missing = """
-
-              Ghost: \(a.name) isn't installed on this Mac yet.
-
-              Install it by running:
-                \(a.install)
-
-              Then type  \(a.command)  to start it, or pick another assistant in ⋯ › Choose Assistant…
-              Help: \(a.docs)
-
-
-            """
-            let ended = "\n  \(a.name) stopped. Type  \(a.command)  to start it again.\n\n"
-            return ("if command -v \(a.command) >/dev/null 2>&1; then \(cmd) || printf %s \(quote(ended)); "
-                    + "else printf %s \(quote(missing)); fi", env)
+        guard a.isRealTool else { return (nil, [:]) }
+        var cmd = a.command
+        var env: [String: String] = [:]
+        if a.id == "claude" && s.quietClaude {
+            // No spinner tips and no folder path in the banner. Permission mode stays yours (auto).
+            cmd += " --settings '{\"spinnerTipsEnabled\":false}'"
+            env["CLAUDE_CODE_HIDE_CWD"] = "1"
+            env["CLAUDE_CODE_DISABLE_TERMINAL_TITLE"] = "1"   // keep the folder name as the tab title
         }
+        let missing = """
+
+          Ghost: \(a.name) isn't installed on this Mac yet.
+
+          Install it by running:
+            \(a.install)
+
+          Then type  \(a.command)  to start it, or pick another assistant in ⋯ › Choose Assistant…
+          Help: \(a.docs)
+
+
+        """
+        let ended = "\n  \(a.name) stopped. Type  \(a.command)  to start it again.\n\n"
+        return ("if command -v \(a.command) >/dev/null 2>&1; then \(cmd) || printf %s \(quote(ended)); "
+                + "else printf %s \(quote(missing)); fi", env)
     }
 }
