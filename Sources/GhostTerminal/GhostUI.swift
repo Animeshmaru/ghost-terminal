@@ -387,16 +387,16 @@ final class ShortcutRecorder: NSButton {
         self.action = #selector(startRecording)
         toolTip = "Click, then press a new shortcut"
         translatesAutoresizingMaskIntoConstraints = false
-        widthAnchor.constraint(equalToConstant: 120).isActive = true
+        widthAnchor.constraint(equalToConstant: 250).isActive = true
         heightAnchor.constraint(equalToConstant: 26).isActive = true
-        show(Settings.shared.hotkey(action).display, recording: false)
+        show(Settings.shared.hotkey(action).spelled, recording: false)
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     private func show(_ text: String, recording: Bool) {
         attributedTitle = NSAttributedString(string: text, attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .medium),
+            .font: NSFont.systemFont(ofSize: 12, weight: .medium),
             .foregroundColor: recording ? look.foreground : look.accent,
         ])
         layer?.backgroundColor = (recording ? look.accent.withAlphaComponent(0.25) : look.foreground.withAlphaComponent(0.08)).cgColor
@@ -433,13 +433,13 @@ final class ShortcutRecorder: NSButton {
         let hk = Hotkey(keyCode: UInt32(e.keyCode), modifiers: mods)
         stop()
         if let error = onChange?(hk) { onMessage?(error) } else { onMessage?("") }
-        show(Settings.shared.hotkey(hotkeyAction).display, recording: false)
+        show(Settings.shared.hotkey(hotkeyAction).spelled, recording: false)
     }
 
     func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        show(Settings.shared.hotkey(hotkeyAction).display, recording: false)
+        show(Settings.shared.hotkey(hotkeyAction).spelled, recording: false)
         onRecording?(false)
     }
 }

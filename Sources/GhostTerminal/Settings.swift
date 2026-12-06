@@ -28,6 +28,17 @@ struct Hotkey: Codable, Equatable {
         return s + keyName
     }
 
+    /// Readable form for setup: "Control + Option + Command + O".
+    var spelled: String {
+        var parts: [String] = []
+        if modifiers & UInt32(controlKey) != 0 { parts.append("Control") }
+        if modifiers & UInt32(optionKey) != 0 { parts.append("Option") }
+        if modifiers & UInt32(shiftKey) != 0 { parts.append("Shift") }
+        if modifiers & UInt32(cmdKey) != 0 { parts.append("Command") }
+        let key = [".": "Period", ",": "Comma", "`": "Backtick"][keyName] ?? keyName
+        return (parts + [key]).joined(separator: " + ")
+    }
+
     static let ctrlOptCmd = UInt32(controlKey | optionKey | cmdKey)
 }
 

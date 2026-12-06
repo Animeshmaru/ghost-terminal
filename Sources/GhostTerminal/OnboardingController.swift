@@ -253,14 +253,14 @@ final class OnboardingController: NSObject, NSWindowDelegate {
     /// Saves a new shortcut unless another Ghost action or another app already uses it.
     private func apply(_ hk: Hotkey, to action: HotkeyAction) -> String? {
         if let other = HotkeyAction.allCases.first(where: { $0 != action && s.hotkey($0) == hk }) {
-            return "\(hk.display) is already used for “\(other.title)”."
+            return "\(hk.spelled) is already used for “\(other.title)”."
         }
         let old = s.hotkey(action)
         s.setHotkey(hk, for: action)
         if onHotkeysChanged?().contains(action) == true {
             s.setHotkey(old, for: action)
             _ = onHotkeysChanged?()
-            return "\(hk.display) is taken by another app. Try a different one."
+            return "\(hk.spelled) is taken by another app. Try a different one."
         }
         return nil
     }
