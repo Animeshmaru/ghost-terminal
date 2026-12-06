@@ -225,18 +225,23 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         let names: [(HotkeyAction, String)] = [(.toggle, "Show / hide Ghost"), (.panic, "Panic hide everything"),
                                                (.voice, "Voice on / off"), (.quickPrompt, "Quick prompt bar"),
                                                (.clickThrough, "Click-through")]
-        let keyGrid = NSGridView(views: names.map { action, name in
+        // Each row: the shortcut, then what it does right beside it (left-aligned, not stretched).
+        let keyRows = NSStackView(views: names.map { action, name -> NSView in
             let r = ShortcutRecorder(action: action, look: look)
             r.onRecording = { [weak self] on in self?.onRecordingShortcut?(on) }
             r.onMessage = { [weak self] msg in self?.showShortcutMessage(msg) }
             r.onChange = { [weak self] hk in self?.apply(hk, to: action) }
             let n = NSTextField(labelWithString: name)
             n.textColor = look.foreground
-            return [r, n]
+            let row = NSStackView(views: [r, n])
+            row.orientation = .horizontal
+            row.alignment = .centerY
+            row.spacing = 12
+            return row
         })
-        keyGrid.rowSpacing = 8
-        keyGrid.columnSpacing = 14
-        keyGrid.rowAlignment = .firstBaseline
+        keyRows.orientation = .vertical
+        keyRows.alignment = .leading
+        keyRows.spacing = 8
         shortcutMessage.stringValue = ""
         shortcutMessage.textColor = .systemOrange
         shortcutMessage.font = .systemFont(ofSize: 11)
@@ -244,7 +249,7 @@ final class OnboardingController: NSObject, NSWindowDelegate {
         let assistantText = a.isRealTool ? "New tabs open \(a.name) in:" : "New tabs open a plain shell in:"
         setPage([title("You're all set"), subtitle(assistantText), folderRow] + notes
                 + [spacer(4), sectionLabel("SHORTCUTS"), subtitle("These work from any app. Click one to change it."),
-                   keyGrid, shortcutMessage],
+                   keyRows, shortcutMessage],
                 buttons: [button("Back", #selector(goChoose)), button(firstRun ? "Open Ghost" : "Open New Tab", #selector(finish))])
     }
 
